@@ -79,10 +79,32 @@ const UNREADABLE_MESSAGE =
 
 let workerPromise: Promise<Worker> | null = null;
 
+/** Chemins locaux (Hostinger) — évite le CDN jsDelivr souvent lent/bloqué sur mobile. */
+function tesseractPaths() {
+  const base = (typeof window !== 'undefined' ? window.location.origin : '').replace(/\/$/, '');
+  return {
+    workerPath: `${base}/tesseract/worker.min.js`,
+    // Dossier : tesseract.js choisit simd-lstm / lstm selon le navigateur
+    corePath: `${base}/tesseract`,
+    langPath: `${base}/tessdata`,
+  };
+}
+
 async function getOcrWorker(): Promise<Worker> {
   if (!workerPromise) {
+    const paths = tesseractPaths();
     workerPromise = createWorker('fra+eng', 1, {
       logger: () => undefined,
+      workerPath: paths.workerPath,
+      corePath: paths.corePath,
+      langPath: paths.langPath,
+      // Fichiers .traineddata non compressés servis depuis /tessdata
+      gzip: false,
+      // Évite blob: workers bloqués par certaines CSP / WebViews
+      workerBlobURL: false,
+    }).catch((err) => {
+      workerPromise = null;
+      throw err;
     });
   }
   return workerPromise;
@@ -978,8 +1000,16 @@ export async function analyzeIdDocument(
         if (res.verdict === 'valid') return res;
       }
     }
-  } catch {
-    return failResult({ error: UNREADABLE_MESSAGE, details });
+  } catch (e) {
+    const reason = e instanceof Error ? e.message : 'erreur OCR';
+    details.push(`Échec OCR : ${reason}`);
+    return failResult({
+      error:
+        /fetch|network|Failed to fetch|Load failed|404|wasm|worker/i.test(reason)
+          ? 'Le moteur de lecture (OCR) n’a pas pu démarrer. Vérifiez votre connexion et réessayez.'
+          : UNREADABLE_MESSAGE,
+      details,
+    });
   }
 
   return results.length > 0

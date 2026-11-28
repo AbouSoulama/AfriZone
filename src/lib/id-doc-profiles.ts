@@ -41,7 +41,9 @@ export function normalizeIdOcr(raw: string): string {
  * En-tête d'une carte d'identité : « Carte nationale d'identité » ou
  * « Carte d'identité » (formats CEDEAO biométriques). Texte OCR normalisé.
  */
-export const HEADER_CARTE_IDENTITE = /carte\s+(?:nationale\s+)?d'?\s?identit/i;
+/** En-tête CNI — tolère OCR bruité (apostrophe absente, I/l, espaces). */
+export const HEADER_CARTE_IDENTITE =
+  /carte\s+(?:nationale\s+)?(?:d[''`]?\s*)?i[dl]?entit/i;
 
 /**
  * Documents qui ressemblent à une pièce d'identité (mêmes champs « Nom / Prénoms /
