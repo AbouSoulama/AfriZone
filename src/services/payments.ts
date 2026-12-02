@@ -1,5 +1,6 @@
 /**
- * Paiements AfriZone — Mobile Money + carte Visa/Mastercard (Ecobank International).
+ * Paiements AfriZone — Mobile Money + carte Visa/Mastercard (toute banque).
+ * Acquéreur carte : Ecobank International (MPGS Hosted Checkout).
  *
  * Mode test (défaut) : simulation sans débit.
  * Carte live : VITE_PAYMENT_MODE=live + VITE_CARD_LIVE=1 + clés ECOBANK_* sur le VPS.
@@ -233,8 +234,8 @@ export async function startCardCheckout(
     throw new Error(
       body.error ||
         (body.unavailable
-          ? 'Paiement carte Ecobank non configuré sur le serveur.'
-          : 'Impossible d’ouvrir le paiement carte.')
+          ? 'Paiement par carte non configuré sur le serveur (compte marchand Ecobank).'
+          : 'Impossible d’ouvrir le paiement par carte.')
     );
   }
 
@@ -360,10 +361,10 @@ export const OPERATOR_COLLECTION_NOT_READY =
   'Le prélèvement réel n’est pas encore branché. Passez en mode test (VITE_PAYMENT_MODE=simulate) ou activez VITE_OPERATORS_LIVE=1 après les contrats marchands.';
 
 export const TEST_PAYMENT_HINT =
-  'Mode test actif : aucun argent n’est débité. Mobile Money ou carte Visa/Mastercard (Ecobank) sont simulés.';
+  'Mode test actif : aucun argent n’est débité. Mobile Money ou carte Visa/Mastercard sont simulés.';
 
 export const CARD_PAYMENT_HINT =
-  'Vous serez redirigé vers la page sécurisée Ecobank International pour payer par Visa ou Mastercard (3-D Secure).';
+  'Payez avec une Visa ou Mastercard de n’importe quelle banque. Paiement sécurisé 3-D Secure ; AfriZone encaisse via Ecobank International.';
 
 export function channelFromProvider(provider: MobileMoneyProvider): PaymentChannel {
   return provider === 'wave' ? 'wave' : 'mobile_money';

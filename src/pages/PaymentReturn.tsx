@@ -72,7 +72,7 @@ export default function PaymentReturnPage() {
             nextKind === 'subscription'
               ? 'Abonnement activé. Merci !'
               : provider === 'ecobank'
-                ? 'Paiement carte Ecobank confirmé.'
+                ? 'Paiement par carte confirmé.'
                 : 'Paiement confirmé.'
           );
           return;

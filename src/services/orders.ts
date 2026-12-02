@@ -123,8 +123,8 @@ export const PAYMENT_METHOD_LABELS: Record<string, string> = {
   orange_sn: 'Orange Money Sénégal',
   orange_gn: 'Orange Money Guinée',
   mtn_gn: 'MTN Mobile Money Guinée',
-  card_ecobank: 'Carte Visa / Mastercard (Ecobank)',
-  card: 'Carte Visa / Mastercard (Ecobank)',
+  card_ecobank: 'Carte Visa / Mastercard',
+  card: 'Carte Visa / Mastercard',
 };
 
 export async function placeOrders(

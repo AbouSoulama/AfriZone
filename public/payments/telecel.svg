@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" role="img" viewBox="0 0 38 24" width="38" height="24" fill="none" aria-labelledby="pi-telecel">
+  <title id="pi-telecel">Telecel</title>
+  <rect x=".5" y=".5" width="37" height="23" rx="2.5" stroke="#000" stroke-opacity=".07"/>
+  <rect width="38" height="24" rx="3" fill="#E10600"/>
+  <!-- marque signal -->
+  <circle cx="8.2" cy="12" r="2.1" fill="#fff"/>
+  <path d="M11.4 8.6a5.4 5.4 0 010 6.8" stroke="#fff" stroke-width="1.35" stroke-linecap="round" fill="none"/>
+  <path d="M13.6 6.6a8.4 8.4 0 010 10.8" stroke="#fff" stroke-width="1.35" stroke-linecap="round" fill="none"/>
+  <text x="26.2" y="14.6" text-anchor="middle" fill="#fff" font-family="Arial Black, Arial, Helvetica, sans-serif" font-size="5.8" font-weight="800" letter-spacing="0.15">TELECEL</text>
+</svg>

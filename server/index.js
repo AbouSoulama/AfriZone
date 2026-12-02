@@ -308,7 +308,7 @@ app.post('/payments/card/init', async (req, res) => {
       unavailable: true,
       provider: 'ecobank',
       error:
-        'Carte Ecobank non configurée. Ajoutez ECOBANK_MERCHANT_ID et ECOBANK_API_PASSWORD dans /var/www/afrizone-api/.env',
+        'Paiement carte non configuré (acquéreur Ecobank). Ajoutez ECOBANK_MERCHANT_ID et ECOBANK_API_PASSWORD dans /var/www/afrizone-api/.env',
     });
   }
 

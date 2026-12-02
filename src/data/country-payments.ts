@@ -1,6 +1,6 @@
 import type { CatalogCountryCode } from '../types/catalog';
 
-/** Familles demandées : Orange, Moov, Telecel, MTN. Malitel est la marque Moov au Mali. + carte Ecobank. */
+/** Familles demandées : Orange, Moov, Telecel, MTN. Malitel = Moov Mali. + carte (acquéreur Ecobank). */
 export type PaymentBrand = 'orange' | 'moov' | 'telecel' | 'malitel' | 'mtn' | 'card';
 
 export interface CountryPaymentMethod {
@@ -23,13 +23,16 @@ export const PAYMENT_BRAND_COLOR: Record<PaymentBrand, { bg: string; fg: string 
   card: { bg: '#0B0F19', fg: '#ffffff' },
 };
 
-/** Carte bancaire — Ecobank International (tous pays AfriZone). */
+/**
+ * Carte Visa / Mastercard de n’importe quelle banque.
+ * L’encaissement marchand passe par Ecobank International (acquéreur).
+ */
 export const CARD_PAYMENT_METHOD: CountryPaymentMethod = {
   id: 'card_ecobank',
   brand: 'card',
   country: '*',
   label: 'Carte Visa / Mastercard',
-  hint: 'Ecobank International',
+  hint: 'Toute banque · sécurisé',
   dial: '',
   noPhone: true,
 };

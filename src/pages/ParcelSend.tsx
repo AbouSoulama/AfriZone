@@ -328,7 +328,7 @@ export default function ParcelSendPage() {
           window.location.assign(checkout.paymentUrl);
           return;
         }
-        throw new Error('URL de paiement carte Ecobank indisponible.');
+        throw new Error('URL de paiement par carte indisponible.');
       }
 
       const checkout = await startCheckout({

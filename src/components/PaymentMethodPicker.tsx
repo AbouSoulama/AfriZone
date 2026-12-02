@@ -1,11 +1,10 @@
 import {
   CARD_PAYMENT_METHOD,
   paymentMethodsForCountry,
-  PAYMENT_BRAND_COLOR,
   isCardPaymentMethod,
 } from '../data/country-payments';
 import { countryLabel, type CatalogCountryCode } from '../types/catalog';
-import { CreditCard } from 'lucide-react';
+import PaymentBrandLogo, { VisaMastercardPair } from './PaymentBrandLogo';
 
 interface PaymentMethodPickerProps {
   country: CatalogCountryCode;
@@ -23,7 +22,8 @@ export default function PaymentMethodPicker({ country, value, onChange }: Paymen
       <div>
         <p className="text-sm font-bold mb-1">Moyen de paiement</p>
         <p className="text-xs text-gray-500 mb-3">
-          Mobile Money pour {countryLabel(country)}, ou carte bancaire via Ecobank.
+          Mobile Money pour {countryLabel(country)}, ou carte Visa / Mastercard de
+          n’importe quelle banque.
         </p>
       </div>
 
@@ -41,29 +41,13 @@ export default function PaymentMethodPicker({ country, value, onChange }: Paymen
               : 'border-gray-100 bg-white hover:border-gray-300'
           }`}
         >
-          <span
-            className="w-12 h-12 shrink-0 rounded-xl flex items-center justify-center"
-            style={{
-              background: PAYMENT_BRAND_COLOR.card.bg,
-              color: PAYMENT_BRAND_COLOR.card.fg,
-            }}
-          >
-            <CreditCard size={22} />
-          </span>
+          <VisaMastercardPair className="shrink-0" />
           <span className="min-w-0 flex-1">
             <span className="block text-sm font-extrabold text-[#1F2937]">
               {card.label}
             </span>
             <span className="block text-[11px] text-gray-500">
-              {card.hint} · 3-D Secure
-            </span>
-          </span>
-          <span className="flex items-center gap-1 shrink-0">
-            <span className="text-[10px] font-extrabold tracking-wide px-1.5 py-0.5 rounded bg-[#1A1F71] text-white">
-              VISA
-            </span>
-            <span className="text-[10px] font-extrabold tracking-wide px-1.5 py-0.5 rounded bg-[#EB001B] text-white">
-              MC
+              Toutes banques · 3-D Secure
             </span>
           </span>
         </button>
@@ -81,7 +65,6 @@ export default function PaymentMethodPicker({ country, value, onChange }: Paymen
           <div className="grid sm:grid-cols-2 gap-2">
             {mobile.map((method) => {
               const selected = method.id === value;
-              const color = PAYMENT_BRAND_COLOR[method.brand];
               return (
                 <button
                   key={method.id}
@@ -94,11 +77,12 @@ export default function PaymentMethodPicker({ country, value, onChange }: Paymen
                       : 'border-gray-100 bg-white hover:border-gray-300'
                   }`}
                 >
-                  <span
-                    className="w-10 h-10 shrink-0 rounded-xl flex items-center justify-center text-[10px] font-extrabold tracking-wide"
-                    style={{ background: color.bg, color: color.fg }}
-                  >
-                    {method.brand === 'malitel' ? 'MT' : method.brand.slice(0, 2).toUpperCase()}
+                  <span className="w-14 h-10 shrink-0 rounded-lg bg-white border border-gray-100 flex items-center justify-center overflow-hidden px-1">
+                    <PaymentBrandLogo
+                      brand={method.brand}
+                      alt={method.label}
+                      className="h-8 w-full object-contain"
+                    />
                   </span>
                   <span className="min-w-0">
                     <span className="block text-sm font-extrabold text-[#1F2937] truncate">

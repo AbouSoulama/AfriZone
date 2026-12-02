@@ -1,6 +1,7 @@
 /**
- * Ecobank International — Visa / Mastercard via Mastercard Payment Gateway (MPGS).
- * Hosted Checkout : le titulaire saisit la carte sur la page Ecobank (PCI réduit).
+ * Acquéreur Ecobank International — encaissement Visa / Mastercard (toute banque émettrice)
+ * via Mastercard Payment Gateway Services (MPGS) Hosted Checkout.
+ * Le client paie avec sa carte habituelle ; les fonds arrivent sur le compte marchand Ecobank.
  *
  * Env :
  *   ECOBANK_MERCHANT_ID
