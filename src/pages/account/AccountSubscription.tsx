@@ -103,8 +103,14 @@ export default function AccountSubscriptionPage() {
         country: country || 'BF',
         provider: paymentMethod,
       });
+      if (res.paymentUrl) {
+        window.location.assign(res.paymentUrl);
+        return;
+      }
       setOkMsg(
-        `AfriZone Club activé pour ${res.months} mois — ${formatXof(res.amountXof)} via ${paymentMethodLabel(paymentMethod)} (mode test, aucun prélèvement).`
+        `AfriZone Club activé pour ${res.months} mois — ${formatXof(res.amountXof)} via ${paymentMethodLabel(paymentMethod)}${
+          res.mode === 'simulate' ? ' (mode test, aucun prélèvement)' : ''
+        }.`
       );
       await reload();
     } catch (e) {

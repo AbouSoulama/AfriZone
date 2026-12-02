@@ -248,14 +248,18 @@ export async function startSubscriptionCheckout(input: {
   const subscriptionId = quote.subscription_id as string;
   const amountXof = Number(quote.total_xof ?? 0);
 
-  if (isLivePayment()) {
-    if (!phone || phone.replace(/\D/g, '').length < 8) {
+  const provider = input.provider || 'mobile_money';
+  const card =
+    provider === 'card_ecobank' || provider === 'card';
+
+  if (isLivePayment(provider)) {
+    if (!card && (!phone || phone.replace(/\D/g, '').length < 8)) {
       throw new Error('Indiquez un numéro Mobile Money pour payer.');
     }
     const checkout = await startCheckout({
       amount: amountXof,
-      phone,
-      provider: input.provider || 'mobile_money',
+      phone: phone || '',
+      provider,
       kind: 'subscription',
       subscriptionId,
       customerName: input.customerName,
@@ -272,11 +276,11 @@ export async function startSubscriptionCheckout(input: {
   }
 
   // Mode test : simule le paiement puis active l’abonnement.
-  if (phone && phone.replace(/\D/g, '').length >= 8) {
+  if (card || (phone && phone.replace(/\D/g, '').length >= 8)) {
     await startCheckout({
       amount: amountXof,
-      phone,
-      provider: input.provider || 'mobile_money',
+      phone: phone || '',
+      provider,
       kind: 'subscription',
       subscriptionId,
       customerName: input.customerName,

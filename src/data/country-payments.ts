@@ -1,15 +1,17 @@
 import type { CatalogCountryCode } from '../types/catalog';
 
-/** Familles demandées : Orange, Moov, Telecel, MTN. Malitel est la marque Moov au Mali. */
-export type PaymentBrand = 'orange' | 'moov' | 'telecel' | 'malitel' | 'mtn';
+/** Familles demandées : Orange, Moov, Telecel, MTN. Malitel est la marque Moov au Mali. + carte Ecobank. */
+export type PaymentBrand = 'orange' | 'moov' | 'telecel' | 'malitel' | 'mtn' | 'card';
 
 export interface CountryPaymentMethod {
   id: string;
   brand: PaymentBrand;
-  country: CatalogCountryCode;
+  country: CatalogCountryCode | '*';
   label: string;
   hint: string;
   dial: string;
+  /** Pas de numéro téléphone (Visa / Mastercard). */
+  noPhone?: boolean;
 }
 
 export const PAYMENT_BRAND_COLOR: Record<PaymentBrand, { bg: string; fg: string }> = {
@@ -18,6 +20,18 @@ export const PAYMENT_BRAND_COLOR: Record<PaymentBrand, { bg: string; fg: string 
   telecel: { bg: '#E10600', fg: '#ffffff' },
   malitel: { bg: '#6B2D90', fg: '#ffffff' },
   mtn: { bg: '#FFCC00', fg: '#1A1A1A' },
+  card: { bg: '#0B0F19', fg: '#ffffff' },
+};
+
+/** Carte bancaire — Ecobank International (tous pays AfriZone). */
+export const CARD_PAYMENT_METHOD: CountryPaymentMethod = {
+  id: 'card_ecobank',
+  brand: 'card',
+  country: '*',
+  label: 'Carte Visa / Mastercard',
+  hint: 'Ecobank International',
+  dial: '',
+  noPhone: true,
 };
 
 /**
@@ -99,6 +113,8 @@ export const ACCEPTED_PAYMENT_NAMES = [
   'Telecel Money',
   'Malitel',
   'MTN MoMo',
+  'Visa',
+  'Mastercard',
 ] as const;
 
 const LEGACY_LABELS: Record<string, string> = {
@@ -109,14 +125,22 @@ const LEGACY_LABELS: Record<string, string> = {
   wave: 'Wave',
   telecel_money: 'Telecel Money',
   malitel: 'Malitel Money',
+  card_ecobank: 'Carte Visa / Mastercard',
+  card: 'Carte Visa / Mastercard',
 };
 
+export function isCardPaymentMethod(id?: string | null): boolean {
+  return id === 'card_ecobank' || id === 'card';
+}
+
 export function paymentMethodsForCountry(country?: string | null): CountryPaymentMethod[] {
-  return COUNTRY_PAYMENT_METHODS.filter((m) => m.country === country);
+  const mobile = COUNTRY_PAYMENT_METHODS.filter((m) => m.country === country);
+  return [...mobile, CARD_PAYMENT_METHOD];
 }
 
 export function paymentMethodById(id?: string | null): CountryPaymentMethod | undefined {
   if (!id) return undefined;
+  if (isCardPaymentMethod(id)) return CARD_PAYMENT_METHOD;
   return COUNTRY_PAYMENT_METHODS.find((m) => m.id === id);
 }
 

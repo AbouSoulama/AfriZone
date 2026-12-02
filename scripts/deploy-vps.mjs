@@ -18,7 +18,24 @@ const sshHelper = path.join(
 );
 
 function run(cmd, args, opts = {}) {
-  const r = spawnSync(cmd, args, { stdio: 'inherit', cwd: root, shell: true, ...opts });
+  const r = spawnSync(cmd, args, {
+    stdio: 'inherit',
+    cwd: root,
+    shell: true,
+    ...opts,
+  });
+  if (r.status !== 0) process.exit(r.status || 1);
+}
+
+/** python + helper path with spaces (Windows). */
+function ssh(args) {
+  const quotedHelper = `"${sshHelper}"`;
+  const r = spawnSync(`python ${quotedHelper} ${args.map((a) => `"${a}"`).join(' ')}`, {
+    stdio: 'inherit',
+    cwd: root,
+    shell: true,
+    env: process.env,
+  });
   if (r.status !== 0) process.exit(r.status || 1);
 }
 
@@ -26,12 +43,13 @@ console.log('→ Build production…');
 run('npm', ['run', 'build'], {
   env: {
     ...process.env,
-    VITE_APP_URL: process.env.VITE_APP_URL || 'https://afrizone.tech',
+    VITE_APP_URL: process.env.VITE_APP_URL || 'https://afrizones.com',
+    VITE_API_URL: process.env.VITE_API_URL || 'https://afrizones.com/api',
   },
 });
 
 console.log('→ Upload dist…');
-run('python', [sshHelper, 'run', 'rm -rf /var/www/afrizone.tech/*']);
-run('python', [sshHelper, 'upload-dir', path.join(root, 'dist'), '/var/www/afrizone.tech']);
-run('python', [sshHelper, 'run', 'nginx -t && systemctl reload nginx && echo RELOADED']);
-console.log('→ Déployé : https://afrizone.tech');
+ssh(['run', 'rm -rf /var/www/afrizone.tech/*']);
+ssh(['upload-dir', path.join(root, 'dist'), '/var/www/afrizone.tech']);
+ssh(['run', 'nginx -t && systemctl reload nginx && echo RELOADED']);
+console.log('→ Déployé : https://afrizones.com');

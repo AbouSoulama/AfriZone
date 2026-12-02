@@ -18,8 +18,19 @@ import {
 } from '../services/parcels';
 import PaymentMethodPicker from '../components/PaymentMethodPicker';
 import ServiceCountryGuard from '../components/ServiceCountryGuard';
-import { paymentMethodById, paymentMethodLabel, paymentMethodsForCountry } from '../data/country-payments';
-import { isPaymentTestMode, startCheckout, TEST_PAYMENT_HINT } from '../services/payments';
+import {
+  isCardPaymentMethod,
+  paymentMethodById,
+  paymentMethodLabel,
+  paymentMethodsForCountry,
+} from '../data/country-payments';
+import {
+  CARD_PAYMENT_HINT,
+  isLivePayment,
+  isPaymentTestMode,
+  startCheckout,
+  TEST_PAYMENT_HINT,
+} from '../services/payments';
 import { isServiceCountry } from '../lib/geo-country';
 import { countryCodeFromLabelOrCity, countryLabel } from '../types/catalog';
 
@@ -272,20 +283,12 @@ export default function ParcelSendPage() {
           'Paiement réservé au Sénégal, Burkina Faso, Mali et Guinée.'
         );
       }
-      const paidWith = payPhone.trim() || senderPhone.trim();
-      if (paidWith.replace(/\D/g, '').length < 8) {
+      const card = isCardPaymentMethod(paymentMethod);
+      const paidWith = card ? '' : payPhone.trim() || senderPhone.trim();
+      if (!card && paidWith.replace(/\D/g, '').length < 8) {
         throw new Error('Indiquez le numéro Mobile Money utilisé pour payer.');
       }
-      const checkout = await startCheckout({
-        amount: quote.totalXof,
-        phone: paidWith,
-        provider: paymentMethod,
-        kind: 'parcel',
-        customerName: senderName || user.fullName,
-        customerEmail: user.email,
-        country: siteCountry,
-      });
-      const parcel = await createParcel(user.id, {
+      const parcelPayload = {
         senderName,
         senderPhone,
         pickupAddress,
@@ -302,8 +305,47 @@ export default function ParcelSendPage() {
         weightKg,
         contentDescription,
         specialInstructions,
-        paymentPhone: paidWith,
+        paymentPhone: paidWith || senderPhone.trim() || 'carte',
         paymentMethod,
+      };
+
+      if (card && isLivePayment(paymentMethod)) {
+        const parcel = await createParcel(user.id, {
+          ...parcelPayload,
+          markPaid: false,
+        });
+        const checkout = await startCheckout({
+          amount: quote.totalXof,
+          phone: paidWith,
+          provider: paymentMethod,
+          kind: 'parcel',
+          parcelId: parcel.id,
+          customerName: senderName || user.fullName,
+          customerEmail: user.email,
+          country: siteCountry,
+        });
+        if (checkout.paymentUrl) {
+          window.location.assign(checkout.paymentUrl);
+          return;
+        }
+        throw new Error('URL de paiement carte Ecobank indisponible.');
+      }
+
+      const checkout = await startCheckout({
+        amount: quote.totalXof,
+        phone: paidWith,
+        provider: paymentMethod,
+        kind: 'parcel',
+        customerName: senderName || user.fullName,
+        customerEmail: user.email,
+        country: siteCountry,
+      });
+      if (checkout.paymentUrl) {
+        window.location.assign(checkout.paymentUrl);
+        return;
+      }
+      const parcel = await createParcel(user.id, {
+        ...parcelPayload,
         paymentTransactionId: checkout.transactionId,
         markPaid: true,
       });
@@ -609,26 +651,30 @@ export default function ParcelSendPage() {
                   value={paymentMethod}
                   onChange={setPaymentMethod}
                 />
-                <div>
-                  <label className="block text-sm font-bold mb-2">
-                    Numéro {paymentMethodLabel(paymentMethod)}
-                  </label>
-                  <input
-                    value={payPhone}
-                    onChange={(e) => setPayPhone(e.target.value)}
-                    placeholder={`${paymentMethodById(paymentMethod)?.dial || ''} …`}
-                    className="w-full px-4 py-3 border-2 border-gray-200 rounded-xl focus:border-[#FF6B00] focus:outline-none bg-white"
-                  />
-                </div>
-                {isPaymentTestMode() ? (
+                {isCardPaymentMethod(paymentMethod) ? (
+                  <p className="text-sm text-gray-600 leading-relaxed">{CARD_PAYMENT_HINT}</p>
+                ) : (
+                  <div>
+                    <label className="block text-sm font-bold mb-2">
+                      Numéro {paymentMethodLabel(paymentMethod)}
+                    </label>
+                    <input
+                      value={payPhone}
+                      onChange={(e) => setPayPhone(e.target.value)}
+                      placeholder={`${paymentMethodById(paymentMethod)?.dial || ''} …`}
+                      className="w-full px-4 py-3 border-2 border-gray-200 rounded-xl focus:border-[#FF6B00] focus:outline-none bg-white"
+                    />
+                  </div>
+                )}
+                {isPaymentTestMode(paymentMethod) ? (
                   <p className="text-sm text-amber-900 bg-amber-50 border border-amber-200 rounded-xl p-3 leading-relaxed">
                     {TEST_PAYMENT_HINT}
                   </p>
-                ) : (
+                ) : !isCardPaymentMethod(paymentMethod) ? (
                   <p className="text-sm text-gray-600 leading-relaxed">
                     Vous allez recevoir une demande de confirmation sur votre téléphone.
                   </p>
-                )}
+                ) : null}
               </div>
               {geoHint && (
                 <p className="text-xs text-gray-600 bg-gray-50 border rounded-xl px-3 py-2">{geoHint}</p>

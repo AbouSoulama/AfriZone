@@ -129,8 +129,14 @@ export default function VendorSubscriptionPage() {
         country: country || user.vendor?.country || 'BF',
         provider: paymentMethod,
       });
+      if (res.paymentUrl) {
+        window.location.assign(res.paymentUrl);
+        return;
+      }
       setOkMsg(
-        `Plan ${plan.name} activé pour ${res.months} mois — ${formatXof(res.amountXof)} via ${paymentMethodLabel(paymentMethod)} (mode test, aucun prélèvement).`
+        `Plan ${plan.name} activé pour ${res.months} mois — ${formatXof(res.amountXof)} via ${paymentMethodLabel(paymentMethod)}${
+          res.mode === 'simulate' ? ' (mode test, aucun prélèvement)' : ''
+        }.`
       );
       await reload();
     } catch (e) {

@@ -16,6 +16,13 @@ import {
 import { mountMediaRoutes } from './media.js';
 import { mountAssistantRoutes } from './assistant.js';
 import { mountEmailDispatchRoutes } from './emails-dispatch.js';
+import {
+  ecobankConfigured,
+  ecobankGatewayHost,
+  initiateHostedCheckout,
+  retrieveOrder,
+} from './ecobank.js';
+import { getAdminClient } from './supabase-admin.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const LOGO_CANDIDATES = [
@@ -132,7 +139,9 @@ app.get('/health', (_req, res) => {
         process.env.PAYDUNYA_PRIVATE_KEY &&
         process.env.PAYDUNYA_TOKEN
     ),
-    hosts: ['emails', 'media', 'assistant', 'payments'],
+    ecobankConfigured: ecobankConfigured(),
+    ecobankGateway: ecobankConfigured() ? ecobankGatewayHost() : null,
+    hosts: ['emails', 'media', 'assistant', 'payments', 'ecobank-card'],
     time: new Date().toISOString(),
   });
 });
@@ -275,81 +284,188 @@ app.post('/email/notify', requireEmailHook, async (req, res) => {
 });
 
 /**
- * Paiement carte Visa/Mastercard via PayDunya (recommandé Afrique de l’Ouest).
- * Branchement complet dès que les clés marchand sont fournies.
+ * Paiement carte Visa/Mastercard — Ecobank International (MPGS Hosted Checkout).
+ * Body: { amount, currency?, description?, transactionId, orderIds?, kind?,
+ *         customerEmail?, customerName?, returnPath? }
  */
 app.post('/payments/card/init', async (req, res) => {
-  const master = process.env.PAYDUNYA_MASTER_KEY;
-  const privateKey = process.env.PAYDUNYA_PRIVATE_KEY;
-  const token = process.env.PAYDUNYA_TOKEN;
-  if (!master || !privateKey || !token) {
-    return res.status(503).json({
-      ok: false,
-      unavailable: true,
-      provider: 'paydunya',
-      error:
-        'Paiement carte non branché. Créez un compte marchand PayDunya puis renseignez PAYDUNYA_* dans /var/www/afrizone-api/.env',
-    });
-  }
-
   const amount = Number(req.body?.amount);
+  const transactionId = String(req.body?.transactionId || '').trim();
   const description = String(req.body?.description || 'Paiement AfriZone').slice(0, 120);
+  const orderIds = Array.isArray(req.body?.orderIds) ? req.body.orderIds : [];
+  const kind = String(req.body?.kind || 'order');
+
   if (!amount || amount <= 0) {
     return res.status(400).json({ ok: false, error: 'Montant invalide.' });
   }
+  if (!transactionId) {
+    return res.status(400).json({ ok: false, error: 'transactionId requis.' });
+  }
 
-  const mode = process.env.PAYDUNYA_MODE === 'live' ? 'live' : 'test';
-  const base =
-    mode === 'live' ? 'https://app.paydunya.com/api/v1' : 'https://app.paydunya.com/sandbox-api/v1';
+  if (!ecobankConfigured()) {
+    return res.status(503).json({
+      ok: false,
+      unavailable: true,
+      provider: 'ecobank',
+      error:
+        'Carte Ecobank non configurée. Ajoutez ECOBANK_MERCHANT_ID et ECOBANK_API_PASSWORD dans /var/www/afrizone-api/.env',
+    });
+  }
+
+  const returnPath = String(req.body?.returnPath || '/paiement/retour').trim();
+  const returnUrl = `${APP_URL}${returnPath.startsWith('/') ? '' : '/'}${returnPath}?provider=ecobank&tx=${encodeURIComponent(transactionId)}`;
 
   try {
-    const response = await fetch(`${base}/checkout-invoice/create`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'PAYDUNYA-MASTER-KEY': master,
-        'PAYDUNYA-PRIVATE-KEY': privateKey,
-        'PAYDUNYA-TOKEN': token,
-      },
-      body: JSON.stringify({
-        invoice: {
-          total_amount: amount,
-          description,
-        },
-        store: {
-          name: 'AfriZone',
-          website_url: APP_URL,
-        },
-        actions: {
-          cancel_url: `${APP_URL}/paiement/retour?status=cancel`,
-          return_url: `${APP_URL}/paiement/retour?status=return`,
-          callback_url: `${APP_URL}/api/payments/card/webhook`,
-        },
-      }),
+    const session = await initiateHostedCheckout({
+      orderId: transactionId,
+      amount,
+      currency: req.body?.currency || 'XOF',
+      description,
+      returnUrl,
+      customerEmail: req.body?.customerEmail || null,
+      customerName: req.body?.customerName || null,
     });
-    const data = await response.json();
-    if (!response.ok || data?.response_code !== '00') {
-      return res.status(502).json({
-        ok: false,
-        error: data?.response_text || 'Échec initialisation PayDunya',
-        provider: data,
-      });
+
+    try {
+      const admin = getAdminClient();
+      await admin
+        .from('payment_intents')
+        .update({
+          session_id: session.sessionId,
+          success_indicator: session.successIndicator,
+          payment_url: session.paymentUrl,
+          provider: 'ecobank',
+          provider_meta: {
+            gateway: ecobankGatewayHost(),
+            order_ids: orderIds,
+            kind,
+          },
+          updated_at: new Date().toISOString(),
+        })
+        .eq('transaction_id', transactionId);
+    } catch (e) {
+      console.error('[ecobank] payment_intents update', e);
     }
+
     return res.json({
       ok: true,
-      provider: 'paydunya',
-      token: data.token,
-      checkoutUrl: data.response_text,
+      provider: 'ecobank',
+      mode: process.env.ECOBANK_MODE === 'live' ? 'live' : 'test',
+      transactionId,
+      sessionId: session.sessionId,
+      successIndicator: session.successIndicator,
+      checkoutUrl: session.paymentUrl,
     });
   } catch (e) {
-    return res.status(500).json({
+    return res.status(e.code === 'ECOBANK_NOT_CONFIGURED' ? 503 : 502).json({
       ok: false,
-      error: e instanceof Error ? e.message : 'Erreur paiement carte',
+      provider: 'ecobank',
+      unavailable: e.code === 'ECOBANK_NOT_CONFIGURED',
+      error: e instanceof Error ? e.message : 'Erreur Ecobank',
     });
   }
 });
 
-app.post('/payments/card/webhook', express.raw({ type: '*/*' }), (req, res) => {
+/** Retour / vérification carte Ecobank */
+app.post('/payments/card/confirm', async (req, res) => {
+  const transactionId = String(req.body?.transactionId || '').trim();
+  const resultIndicator = String(req.body?.resultIndicator || '').trim();
+  if (!transactionId) {
+    return res.status(400).json({ ok: false, error: 'transactionId requis' });
+  }
+
+  try {
+    const admin = getAdminClient();
+    const { data: intent } = await admin
+      .from('payment_intents')
+      .select('*')
+      .eq('transaction_id', transactionId)
+      .maybeSingle();
+
+    if (!intent) {
+      return res.status(404).json({ ok: false, error: 'Intent introuvable' });
+    }
+
+    if (intent.status === 'paid') {
+      return res.json({
+        ok: true,
+        status: 'paid',
+        already: true,
+        kind: intent.kind,
+        orderIds: intent.order_ids,
+        parcelId: intent.parcel_id,
+      });
+    }
+
+    // Priorité : resultIndicator === successIndicator (Hosted Checkout)
+    const success =
+      intent.success_indicator &&
+      resultIndicator &&
+      intent.success_indicator === resultIndicator;
+
+    let gatewayOk = success;
+    if (!gatewayOk && ecobankConfigured()) {
+      const order = await retrieveOrder(transactionId);
+      const status = String(order?.status || order?.result || '').toUpperCase();
+      gatewayOk = ['CAPTURED', 'SUCCESS', 'PAID', 'APPROVED'].some((s) => status.includes(s));
+    }
+
+    if (!gatewayOk && !success) {
+      // Mode test sans retour Ecobank : autoriser préfixe CARD-SIM-
+      if (transactionId.startsWith('CARD-SIM-')) {
+        gatewayOk = true;
+      } else {
+        return res.json({
+          ok: false,
+          status: 'pending',
+          providerStatus: 'pending',
+          transactionId,
+        });
+      }
+    }
+
+    const { data, error } = await admin.rpc('complete_card_payment', {
+      p_transaction_id: transactionId,
+      p_result_indicator: resultIndicator || intent.success_indicator || null,
+      p_operator: 'ecobank',
+    });
+    if (error) throw new Error(error.message);
+
+    return res.json({
+      ok: true,
+      status: 'paid',
+      providerStatus: 'approved',
+      provider: 'ecobank',
+      transactionId,
+      ...(data || {}),
+    });
+  } catch (e) {
+    return res.status(500).json({
+      ok: false,
+      error: e instanceof Error ? e.message : 'Confirmation carte impossible',
+    });
+  }
+});
+
+app.post('/payments/card/webhook', express.json({ type: '*/*' }), async (req, res) => {
+  // Notification optionnelle MPGS — on tente de finaliser si order.id / transaction présents
+  try {
+    const orderId =
+      req.body?.order?.id ||
+      req.body?.transaction?.order?.id ||
+      req.body?.transactionId ||
+      '';
+    if (orderId) {
+      const admin = getAdminClient();
+      await admin.rpc('complete_card_payment', {
+        p_transaction_id: String(orderId),
+        p_result_indicator: null,
+        p_operator: 'ecobank',
+      });
+    }
+  } catch (e) {
+    console.error('[ecobank] webhook', e);
+  }
   res.status(200).json({ ok: true, received: true });
 });
 

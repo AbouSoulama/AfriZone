@@ -12,6 +12,9 @@ type Phase = 'wait' | 'paid' | 'pending' | 'error';
 export default function PaymentReturnPage() {
   const [params] = useSearchParams();
   const tx = params.get('tx') || '';
+  const resultIndicator =
+    params.get('resultIndicator') || params.get('resultindicator') || '';
+  const provider = params.get('provider') || '';
   const { isAuthenticated, isLoading: authLoading } = useAuth();
   const [phase, setPhase] = useState<Phase>('wait');
   const [message, setMessage] = useState('Vérification du paiement…');
@@ -38,7 +41,9 @@ export default function PaymentReturnPage() {
     const tick = async () => {
       attempts += 1;
       try {
-        const remote = await checkCheckout(tx).catch(() => null);
+        const remote = await checkCheckout(tx, {
+          resultIndicator: resultIndicator || null,
+        }).catch(() => null);
         const { data: intent } = await supabase
           .from('payment_intents')
           .select('status, kind, order_ids, parcel_id')
@@ -66,7 +71,9 @@ export default function PaymentReturnPage() {
           setMessage(
             nextKind === 'subscription'
               ? 'Abonnement activé. Merci !'
-              : 'Paiement confirmé.'
+              : provider === 'ecobank'
+                ? 'Paiement carte Ecobank confirmé.'
+                : 'Paiement confirmé.'
           );
           return;
         }
@@ -93,7 +100,7 @@ export default function PaymentReturnPage() {
     return () => {
       cancelled = true;
     };
-  }, [tx, isAuthenticated, authLoading]);
+  }, [tx, resultIndicator, provider, isAuthenticated, authLoading]);
 
   return (
     <div className="min-h-screen bg-gray-50">

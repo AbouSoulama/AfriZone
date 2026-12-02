@@ -246,7 +246,9 @@ export async function createParcel(userId: string, input: ParcelInput): Promise<
   ) {
     throw new Error('Tous les champs obligatoires doivent être remplis.');
   }
-  if (!input.paymentPhone.trim()) {
+  const isCard =
+    input.paymentMethod === 'card_ecobank' || input.paymentMethod === 'card';
+  if (!isCard && !input.paymentPhone.trim()) {
     throw new Error('Indiquez le numéro de paiement.');
   }
   if (input.weightKg <= 0 || input.weightKg > 50) {

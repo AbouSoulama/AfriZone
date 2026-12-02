@@ -24,7 +24,9 @@ export type PaymentMethod =
   | 'malitel_ml'
   | 'orange_sn'
   | 'orange_gn'
-  | 'mtn_gn';
+  | 'mtn_gn'
+  | 'card_ecobank'
+  | 'card';
 export type OrderStatus =
   | 'pending'
   | 'confirmed'
@@ -121,6 +123,8 @@ export const PAYMENT_METHOD_LABELS: Record<string, string> = {
   orange_sn: 'Orange Money Sénégal',
   orange_gn: 'Orange Money Guinée',
   mtn_gn: 'MTN Mobile Money Guinée',
+  card_ecobank: 'Carte Visa / Mastercard (Ecobank)',
+  card: 'Carte Visa / Mastercard (Ecobank)',
 };
 
 export async function placeOrders(
@@ -130,7 +134,9 @@ export async function placeOrders(
   if (!input.shippingAddress.trim() || !input.shippingCity.trim() || !input.shippingPhone.trim()) {
     throw new Error('Adresse, ville et téléphone sont obligatoires.');
   }
-  if (!input.paymentPhone.trim()) {
+  const isCard =
+    input.paymentMethod === 'card_ecobank' || input.paymentMethod === 'card';
+  if (!isCard && !input.paymentPhone.trim()) {
     throw new Error('Indiquez le numéro Mobile Money pour payer.');
   }
   if (!isServiceCountry(input.shippingCountry)) {
@@ -172,7 +178,10 @@ export async function placeOrders(
   const createdOrderIds: string[] = [];
   const paid = input.markPaid !== false;
   const methodLabel = PAYMENT_METHOD_LABELS[input.paymentMethod] || 'Mobile Money';
-  const paymentNote = `${paid ? 'Payé' : 'Paiement en cours'} via ${methodLabel} (${input.paymentPhone.trim()})${
+  const phonePart = isCard
+    ? 'carte'
+    : input.paymentPhone.trim() || '—';
+  const paymentNote = `${paid ? 'Payé' : 'Paiement en cours'} via ${methodLabel} (${phonePart})${
     input.paymentTransactionId ? ` · réf. ${input.paymentTransactionId}` : ''
   }`;
   const notesParts = [input.notes?.trim(), paymentNote].filter(Boolean);

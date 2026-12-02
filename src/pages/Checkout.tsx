@@ -11,8 +11,19 @@ import { placeOrders, type PaymentMethod } from '../services/orders';
 import { fetchDefaultAddress, fetchMyAddresses, type AddressView } from '../services/account';
 import PaymentMethodPicker from '../components/PaymentMethodPicker';
 import ServiceCountryGuard from '../components/ServiceCountryGuard';
-import { paymentMethodById, paymentMethodLabel, paymentMethodsForCountry } from '../data/country-payments';
-import { isPaymentTestMode, startCheckout, TEST_PAYMENT_HINT } from '../services/payments';
+import {
+  isCardPaymentMethod,
+  paymentMethodById,
+  paymentMethodLabel,
+  paymentMethodsForCountry,
+} from '../data/country-payments';
+import {
+  CARD_PAYMENT_HINT,
+  isLivePayment,
+  isPaymentTestMode,
+  startCheckout,
+  TEST_PAYMENT_HINT,
+} from '../services/payments';
 import { previewClubShippingDiscount } from '../services/subscriptions';
 import {
   CATALOG_COUNTRIES,
@@ -217,7 +228,7 @@ export default function CheckoutPage() {
                 : 'Votre commande est payée et confirmée.'}{' '}
               Moyen : {paymentMethodLabel(paymentMethod)}
               {lastTx ? ` · réf. ${lastTx}` : ''}.
-              {isPaymentTestMode() ? ' Mode test — aucun débit réel.' : ''}
+              {isPaymentTestMode(paymentMethod) ? ' Mode test — aucun débit réel.' : ''}
             </p>
             <div className="flex flex-col gap-2">
               <button
@@ -249,12 +260,48 @@ export default function CheckoutPage() {
           'Paiement réservé au Sénégal, Burkina Faso, Mali et Guinée.'
         );
       }
-      const paidWith = payPhone.trim() || phone.trim();
-      if (paidWith.replace(/\D/g, '').length < 8) {
+      const card = isCardPaymentMethod(paymentMethod);
+      const paidWith = card ? '' : payPhone.trim() || phone.trim();
+      if (!card && paidWith.replace(/\D/g, '').length < 8) {
         throw new Error('Indiquez le numéro Mobile Money utilisé pour payer.');
       }
       const shipCut = Math.min(clubDiscount, summary?.shippingEstimate ?? 0);
       const payAmount = Math.max(0, (summary?.total ?? 0) - shipCut);
+      const orderPayload = {
+        shippingAddress: address,
+        shippingCity: city,
+        shippingCountry: shipCountry,
+        shippingPhone: phone,
+        shippingLat,
+        shippingLng,
+        notes,
+        paymentMethod: paymentMethod as PaymentMethod,
+        paymentPhone: paidWith || phone.trim() || 'carte',
+      };
+
+      // Carte live Ecobank : commande unpaid → Hosted Checkout → retour /paiement/retour
+      if (card && isLivePayment(paymentMethod)) {
+        const ids = await placeOrders(user.id, {
+          ...orderPayload,
+          markPaid: false,
+        });
+        const checkout = await startCheckout({
+          amount: payAmount,
+          phone: paidWith,
+          provider: paymentMethod,
+          kind: 'order',
+          orderIds: ids,
+          customerName: user.fullName,
+          customerEmail: user.email,
+          country: siteCountry,
+        });
+        if (checkout.paymentUrl) {
+          window.location.assign(checkout.paymentUrl);
+          return;
+        }
+        throw new Error('URL de paiement carte Ecobank indisponible.');
+      }
+
       const checkout = await startCheckout({
         amount: payAmount,
         phone: paidWith,
@@ -264,16 +311,12 @@ export default function CheckoutPage() {
         customerEmail: user.email,
         country: siteCountry,
       });
+      if (checkout.paymentUrl) {
+        window.location.assign(checkout.paymentUrl);
+        return;
+      }
       const ids = await placeOrders(user.id, {
-        shippingAddress: address,
-        shippingCity: city,
-        shippingCountry: shipCountry,
-        shippingPhone: phone,
-        shippingLat,
-        shippingLng,
-        notes,
-        paymentMethod: paymentMethod as PaymentMethod,
-        paymentPhone: paidWith,
+        ...orderPayload,
         paymentTransactionId: checkout.transactionId,
         markPaid: true,
       });
@@ -470,26 +513,30 @@ export default function CheckoutPage() {
                 value={paymentMethod}
                 onChange={setPaymentMethod}
               />
-              <div>
-                <label className="block text-sm font-bold mb-2">
-                  Numéro {paymentMethodLabel(paymentMethod)}
-                </label>
-                <input
-                  value={payPhone}
-                  onChange={(e) => setPayPhone(e.target.value)}
-                  placeholder={`${paymentMethodById(paymentMethod)?.dial || ''} …`}
-                  className="w-full px-4 py-3 border-2 border-gray-200 rounded-xl focus:border-[#FF6B00] focus:outline-none bg-white"
-                />
-              </div>
-              {isPaymentTestMode() ? (
+              {isCardPaymentMethod(paymentMethod) ? (
+                <p className="text-sm text-gray-600 leading-relaxed">{CARD_PAYMENT_HINT}</p>
+              ) : (
+                <div>
+                  <label className="block text-sm font-bold mb-2">
+                    Numéro {paymentMethodLabel(paymentMethod)}
+                  </label>
+                  <input
+                    value={payPhone}
+                    onChange={(e) => setPayPhone(e.target.value)}
+                    placeholder={`${paymentMethodById(paymentMethod)?.dial || ''} …`}
+                    className="w-full px-4 py-3 border-2 border-gray-200 rounded-xl focus:border-[#FF6B00] focus:outline-none bg-white"
+                  />
+                </div>
+              )}
+              {isPaymentTestMode(paymentMethod) ? (
                 <p className="text-sm text-amber-900 bg-amber-50 border border-amber-200 rounded-xl p-3 leading-relaxed">
                   {TEST_PAYMENT_HINT}
                 </p>
-              ) : (
+              ) : !isCardPaymentMethod(paymentMethod) ? (
                 <p className="text-sm text-gray-600 leading-relaxed">
                   Vous allez recevoir une demande de confirmation sur votre téléphone.
                 </p>
-              )}
+              ) : null}
             </div>
 
             {error && (
@@ -568,12 +615,26 @@ export default function CheckoutPage() {
               className="w-full py-3.5 bg-[#00A651] hover:bg-[#008A43] disabled:bg-gray-300 text-white rounded-xl font-bold"
             >
               {loading
-                ? isPaymentTestMode()
+                ? isPaymentTestMode(paymentMethod)
                   ? 'Simulation du paiement...'
-                  : 'Paiement en cours...'
-                : isPaymentTestMode()
-                  ? `Tester le paiement · ${formatPrice(summary?.total ?? 0)}`
-                  : `Payer ${formatPrice(summary?.total ?? 0)}`}
+                  : isCardPaymentMethod(paymentMethod)
+                    ? 'Redirection Ecobank…'
+                    : 'Paiement en cours...'
+                : isPaymentTestMode(paymentMethod)
+                  ? `Tester le paiement · ${formatPrice(
+                      Math.max(
+                        0,
+                        (summary?.total ?? 0) -
+                          Math.min(clubDiscount, summary?.shippingEstimate ?? 0)
+                      )
+                    )}`
+                  : `Payer ${formatPrice(
+                      Math.max(
+                        0,
+                        (summary?.total ?? 0) -
+                          Math.min(clubDiscount, summary?.shippingEstimate ?? 0)
+                      )
+                    )}`}
             </button>
           </aside>
         </form>

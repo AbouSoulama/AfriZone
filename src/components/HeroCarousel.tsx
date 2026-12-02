@@ -244,7 +244,7 @@ export default function HeroCarousel() {
     if (paused) return;
     const timer = setInterval(() => {
       setCurrent((c) => (c + 1) % slides.length);
-    }, 6500);
+    }, 4500);
     return () => clearInterval(timer);
   }, [slides.length, paused]);
 
@@ -266,7 +266,7 @@ export default function HeroCarousel() {
           return (
             <div
               key={slide.id}
-              className={`absolute inset-0 transition-all duration-1000 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+              className={`absolute inset-0 transition-all duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] ${
                 orange
                   ? 'bg-gradient-to-br from-[#FF6B00] via-[#FF8533] to-[#FF6B00] animate-welcome-pan'
                   : 'bg-ink'
